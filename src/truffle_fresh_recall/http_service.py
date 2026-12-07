@@ -8,7 +8,7 @@ from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from .aroma_ips_ranker import RankCandidate, RankingBatchRequest
 from .closed_season_gate import LotComplianceInput
@@ -26,6 +26,9 @@ ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "POST", "path": "/api/gate/check", "summary": "Check closed-season and cold-chain compliance"},
     {"method": "POST", "path": "/api/rank/score", "summary": "IPS-debiased and batch-invariant ranking"},
     {"method": "POST", "path": "/api/quota/allocate", "summary": "Decimal Hamilton quota division"},
+    {"method": "POST", "path": "/api/purchase/order", "summary": "Issue version-bound 采买单 with graded neighbor substitution and idempotent retry"},
+    {"method": "GET", "path": "/api/purchase/orders", "summary": "List purchase order revisions and invalidation events"},
+    {"method": "GET", "path": "/api/purchase/order", "summary": "Fetch latest or config-hash-bound purchase order by order_id"},
     {"method": "GET", "path": "/api/policy/active", "summary": "Fetch active closed-season policy edition"},
     {"method": "POST", "path": "/api/policy/publish", "summary": "Publish new policy edition with optimistic lock"},
     {"method": "POST", "path": "/api/policy/rollback", "summary": "Roll back policy edition and invalidate caches"},
@@ -108,6 +111,25 @@ class TruffleRequestHandler(BaseHTTPRequestHandler):
                         "slips": [asdict(s) for s in slips],
                     },
                 )
+                return
+            if path == "/api/purchase/orders":
+                self._send_json(HTTPStatus.OK, coord.list_purchase_orders())
+                return
+            if path == "/api/purchase/order":
+                query = parse_qs(parsed.query)
+                order_id = (query.get("order_id", [""])[0] or "").strip()
+                config_hash = (query.get("config_hash", [""])[0] or "").strip() or None
+                if not order_id:
+                    self._send_json(
+                        HTTPStatus.BAD_REQUEST,
+                        {"error": "BAD_REQUEST", "detail": "query parameter 'order_id' is required"},
+                    )
+                    return
+                order = coord.get_purchase_order(order_id, config_hash=config_hash)
+                if order is None:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "PURCHASE_ORDER_NOT_FOUND", "order_id": order_id})
+                    return
+                self._send_json(HTTPStatus.OK, order)
                 return
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "NOT_FOUND", "path": path})
         except Exception as exc:
@@ -230,6 +252,17 @@ class TruffleRequestHandler(BaseHTTPRequestHandler):
                     )
                 )
                 self._send_json(HTTPStatus.OK, asdict(receipt))
+                return
+
+            if path == "/api/purchase/order":
+                lots_override = body.get("lots") if isinstance(body.get("lots"), list) else None
+                purchase_payload = {key: value for key, value in body.items() if key != "lots"}
+                result = coord.issue_purchase_order(
+                    purchase_payload,
+                    lots_override=lots_override,
+                    record_ledger=bool(body.get("record_ledger", True)),
+                )
+                self._send_json(HTTPStatus.OK, result)
                 return
 
             if path == "/api/policy/publish":

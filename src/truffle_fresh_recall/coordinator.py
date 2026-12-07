@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import asdict
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +17,7 @@ from .closed_season_gate import (
 )
 from .forage_multi_hit import ForageMultiHitService, MultiHitRecallRequest, TruffleLotFeature
 from .lot_quota_divider import LotQuotaDividerService, LotSupplyBucket, QuotaAllocationRequest
+from .purchase_order import PurchaseOrderService
 from .season_ban_registry import (
     PolicyEdition,
     PublishPolicyRequest,
@@ -28,6 +29,22 @@ from .sqlite_ledger import SqliteWalLedger
 from .truffle_dispatch_log import TruffleDispatchLogService
 from .truffle_eval_probe import EvalQueryCase, TruffleEvalProbeService
 from .truffle_intent_lexer import ChefQueryRequest, TruffleIntentLexerService
+
+
+@dataclass
+class _PipelineBundle:
+    """Prepared end-to-end retrieval/compliance/ranking snapshot shared by flow and PO entry."""
+
+    edition: PolicyEdition
+    gate_policy: ColdChainPolicy
+    lots: list[TruffleLotFeature]
+    lot_map: dict[str, TruffleLotFeature]
+    intent: Any
+    recall_result: Any
+    hit_by_lot: dict[str, Any]
+    compliant_verdicts: list[Any]
+    blocked_verdicts: list[Any]
+    rank_result: Any
 
 
 def _default_repo_root() -> Path:
@@ -67,6 +84,11 @@ class TruffleRecallCoordinator:
         self.dispatch_log = TruffleDispatchLogService(self.ledger)
         self.registry = SeasonBanRegistryService(self.ledger)
         self.registry.attach_downstream_services(self.gate, self.ranker, self.dispatch_log)
+        self.purchase_orders = PurchaseOrderService(
+            ledger=self.ledger,
+            dispatch_log=self.dispatch_log,
+            quota_divider=self.quota_divider,
+        )
         self.eval_probe = TruffleEvalProbeService()
 
         self._lots_catalog = self._load_lots_from_json(self._lots_path)
@@ -157,68 +179,16 @@ class TruffleRecallCoordinator:
         record_slips: bool = True,
     ) -> dict[str, Any]:
         """Execute full 8-module workflow from chef query to ranked compliant pool and dispatch slips."""
-        edition = self.active_policy()
-        gate_policy = self.build_gate_policy(edition)
-        lots = self.load_lots_payload(lots_override) if lots_override is not None else list(self._lots_catalog)
-        lot_map = {lot.lot_id: lot for lot in lots}
-
-        chef_req = ChefQueryRequest(
-            request_id=str(request_payload.get("request_id", "REQ-AUTO")),
-            chef_id=str(request_payload.get("chef_id", "CHEF-DEFAULT")),
-            raw_query=str(request_payload.get("raw_query", "")),
-            order_utc=str(request_payload.get("order_utc", "")),
-            desired_aroma=tuple(float(v) for v in request_payload.get("desired_aroma", ())),
-            requested_grams_override=request_payload.get("requested_grams_override"),
-            max_temp_c_override=request_payload.get("max_temp_c_override"),
-        )
-        intent = self.lexer.parse(chef_req)
-
-        recall_req = MultiHitRecallRequest(
-            request_id=intent.request_id,
-            chef_id=intent.chef_id,
-            search_terms=intent.search_terms,
-            species_code=intent.species_code,
-            origin_regions=intent.origin_regions,
-            desired_aroma=intent.desired_aroma,
-            top_k=max(1, len(lots)),
-            rrf_k=int(edition.payload.get("rrf_k", 60)),
-        )
-        recall_result = self.recall.search(lots, recall_req)
-        hit_by_lot = {hit.lot_id: hit for hit in recall_result.hits}
-
-        gate_inputs = [
-            LotComplianceInput(
-                lot_id=hit.lot_id,
-                species=lot_map[hit.lot_id].species,
-                origin_region=lot_map[hit.lot_id].origin_region,
-                check_utc=intent.order_utc,
-                transit_temp_c=lot_map[hit.lot_id].transit_temp_c,
-                max_allowed_temp_c=intent.max_temp_c,
-            )
-            for hit in recall_result.hits
-        ]
-        compliant_verdicts, blocked_verdicts = self.gate.evaluate_batch(gate_inputs, gate_policy)
-
-        rank_candidates = tuple(
-            RankCandidate(
-                lot_id=v.lot_id,
-                base_logit=lot_map[v.lot_id].base_logit,
-                rrf_score=hit_by_lot[v.lot_id].rrf_score,
-                propensity=lot_map[v.lot_id].propensity,
-                aroma_readings=lot_map[v.lot_id].aroma_vector,
-                reading_mask=tuple(True for _ in lot_map[v.lot_id].aroma_vector),
-            )
-            for v in compliant_verdicts
-        )
-        rank_result = self.ranker.rank_batch(
-            RankingBatchRequest(
-                request_id=intent.request_id,
-                config_hash=edition.config_hash,
-                candidates=rank_candidates,
-                min_propensity=float(edition.payload.get("ips_min_propensity", 0.05)),
-                cap_weight=float(edition.payload.get("ips_cap_weight", 10.0)),
-            )
-        )
+        bundle = self._prepare_pipeline(request_payload, lots_override)
+        edition = bundle.edition
+        lots = bundle.lots
+        lot_map = bundle.lot_map
+        intent = bundle.intent
+        recall_result = bundle.recall_result
+        hit_by_lot = bundle.hit_by_lot
+        compliant_verdicts = bundle.compliant_verdicts
+        blocked_verdicts = bundle.blocked_verdicts
+        rank_result = bundle.rank_result
 
         supply_buckets = tuple(
             LotSupplyBucket(
@@ -302,6 +272,147 @@ class TruffleRecallCoordinator:
             ],
             "quota_receipt": asdict(quota_receipt),
             "dispatch_slips": slips,
+        }
+
+    def _prepare_pipeline(
+        self,
+        request_payload: dict[str, Any],
+        lots_override: list[dict[str, Any]] | None = None,
+    ) -> _PipelineBundle:
+        """Run lexer -> three-path recall -> compliance gate -> IPS ranker under the active policy."""
+        edition = self.active_policy()
+        gate_policy = self.build_gate_policy(edition)
+        lots = self.load_lots_payload(lots_override) if lots_override is not None else list(self._lots_catalog)
+        lot_map = {lot.lot_id: lot for lot in lots}
+
+        chef_req = ChefQueryRequest(
+            request_id=str(request_payload.get("request_id", "REQ-AUTO")),
+            chef_id=str(request_payload.get("chef_id", "CHEF-DEFAULT")),
+            raw_query=str(request_payload.get("raw_query", "")),
+            order_utc=str(request_payload.get("order_utc", "")),
+            desired_aroma=tuple(float(v) for v in request_payload.get("desired_aroma", ())),
+            requested_grams_override=request_payload.get("requested_grams_override"),
+            max_temp_c_override=request_payload.get("max_temp_c_override"),
+            species_code_override=request_payload.get("species_code_override"),
+            grade_tier_override=request_payload.get("grade_tier_override"),
+            origin_regions_override=tuple(request_payload["origin_regions_override"])
+            if request_payload.get("origin_regions_override") is not None
+            else None,
+        )
+        intent = self.lexer.parse(chef_req)
+
+        recall_req = MultiHitRecallRequest(
+            request_id=intent.request_id,
+            chef_id=intent.chef_id,
+            search_terms=intent.search_terms,
+            species_code=intent.species_code,
+            origin_regions=intent.origin_regions,
+            desired_aroma=intent.desired_aroma,
+            top_k=max(1, len(lots)),
+            rrf_k=int(edition.payload.get("rrf_k", 60)),
+        )
+        recall_result = self.recall.search(lots, recall_req)
+        hit_by_lot = {hit.lot_id: hit for hit in recall_result.hits}
+
+        gate_inputs = [
+            LotComplianceInput(
+                lot_id=hit.lot_id,
+                species=lot_map[hit.lot_id].species,
+                origin_region=lot_map[hit.lot_id].origin_region,
+                check_utc=intent.order_utc,
+                transit_temp_c=lot_map[hit.lot_id].transit_temp_c,
+                max_allowed_temp_c=intent.max_temp_c,
+            )
+            for hit in recall_result.hits
+        ]
+        compliant_verdicts, blocked_verdicts = self.gate.evaluate_batch(gate_inputs, gate_policy)
+
+        rank_candidates = tuple(
+            RankCandidate(
+                lot_id=v.lot_id,
+                base_logit=lot_map[v.lot_id].base_logit,
+                rrf_score=hit_by_lot[v.lot_id].rrf_score,
+                propensity=lot_map[v.lot_id].propensity,
+                aroma_readings=lot_map[v.lot_id].aroma_vector,
+                reading_mask=tuple(True for _ in lot_map[v.lot_id].aroma_vector),
+            )
+            for v in compliant_verdicts
+        )
+        rank_result = self.ranker.rank_batch(
+            RankingBatchRequest(
+                request_id=intent.request_id,
+                config_hash=edition.config_hash,
+                candidates=rank_candidates,
+                min_propensity=float(edition.payload.get("ips_min_propensity", 0.05)),
+                cap_weight=float(edition.payload.get("ips_cap_weight", 10.0)),
+            )
+        )
+
+        return _PipelineBundle(
+            edition=edition,
+            gate_policy=gate_policy,
+            lots=lots,
+            lot_map=lot_map,
+            intent=intent,
+            recall_result=recall_result,
+            hit_by_lot=hit_by_lot,
+            compliant_verdicts=compliant_verdicts,
+            blocked_verdicts=blocked_verdicts,
+            rank_result=rank_result,
+        )
+
+    def issue_purchase_order(
+        self,
+        request_payload: dict[str, Any],
+        lots_override: list[dict[str, Any]] | None = None,
+        record_ledger: bool = True,
+    ) -> dict[str, Any]:
+        """Existing procurement entry extended to issue a 采买单.
+
+        Enforces exact species+grade primary allocation (cross-species batches never split),
+        system-decided neighbor one-grade-lower substitution with explicit reasons and residual
+        unsubstituted grams, and ``(order_id, policy config_hash)`` idempotent reuse with
+        versioned re-issuance after ban-rule updates.
+        """
+        payload = dict(request_payload or {})
+        # Tolerate alternative field names used by thin callers / probes.
+        if not payload.get("request_id") and payload.get("order_id"):
+            payload["request_id"] = payload["order_id"]
+        if not payload.get("raw_query") and payload.get("query"):
+            payload["raw_query"] = str(payload["query"])
+        if payload.get("requested_grams_override") is None and payload.get("grams") is not None:
+            try:
+                payload["requested_grams_override"] = int(payload["grams"])
+            except (TypeError, ValueError):
+                pass
+        if lots_override is None and isinstance(payload.get("lots"), list):
+            lots_override = payload["lots"]
+
+        bundle = self._prepare_pipeline(payload, lots_override)
+        result = self.purchase_orders.issue(
+            bundle=bundle,
+            policy_override=payload.get("substitution_policy"),
+            record_ledger=record_ledger,
+        )
+        return result.to_dict()
+
+    # Common alternative entry names for the same purchase-order use case.
+    create_purchase_order = issue_purchase_order
+    generate_purchase_order = issue_purchase_order
+
+    def get_purchase_order(self, order_id: str, config_hash: str | None = None) -> dict[str, Any] | None:
+        """Fetch a stored purchase order revision by order id and optional config hash."""
+        if config_hash is not None:
+            row = self.purchase_orders.store.find_order(order_id, config_hash)
+            return self.purchase_orders._result_from_row(row).to_dict() if row is not None else None
+        row = self.purchase_orders.store.latest_order(order_id)
+        return self.purchase_orders._result_from_row(row).to_dict() if row is not None else None
+
+    def list_purchase_orders(self, order_id: str | None = None, limit: int = 100) -> dict[str, Any]:
+        """List purchase-order revisions and lifecycle/invalidation events."""
+        return {
+            "orders": self.purchase_orders.list_orders(order_id=order_id, limit=limit),
+            "events": self.purchase_orders.list_events(order_id=order_id),
         }
 
     def publish_policy(

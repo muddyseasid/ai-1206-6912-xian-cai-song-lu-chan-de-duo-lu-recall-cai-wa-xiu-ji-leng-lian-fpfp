@@ -1,0 +1,45 @@
+{
+  "scenario": "extra_white_truffle_substitution_version_idempotency",
+  "order_id": "PO-ALBA-EXTRA-600",
+  "v1": {
+    "po_id": "PO-ALBA-EXTRA-600-V1",
+    "policy_version": 1,
+    "decision": "SUBSTITUTION_APPLIED",
+    "lines": {
+      "LOT-ALBA-2612-01": 480,
+      "LOT-UMBRIA-2612-05": 120
+    },
+    "unsubstituted_grams": 0,
+    "slip_count": 4,
+    "files": [
+      "/workspace/tmp/purchase_scenario/orders/PO-ALBA-EXTRA-600__v1.json",
+      "/workspace/tmp/purchase_scenario/orders/PO-ALBA-EXTRA-600__v1.md"
+    ]
+  },
+  "v2": {
+    "po_id": "PO-ALBA-EXTRA-600-V2",
+    "policy_version": 2,
+    "decision": "NO_ELIGIBLE_SUBSTITUTE",
+    "lines": {
+      "LOT-ALBA-2612-01": 480
+    },
+    "unsubstituted_grams": 120,
+    "invalidated_substitute_grams": 120,
+    "slip_count": 4,
+    "files": [
+      "/workspace/tmp/purchase_scenario/orders/PO-ALBA-EXTRA-600__v2.json",
+      "/workspace/tmp/purchase_scenario/orders/PO-ALBA-EXTRA-600__v2.md"
+    ]
+  },
+  "retry_idempotency": "same order+version retries reused; dispatch slip counts stable",
+  "hash_chain_valid": true,
+  "events": [
+    "PURCHASE_ORDER_ISSUED",
+    "PURCHASE_ORDER_REUSED",
+    "PURCHASE_ORDER_ISSUED",
+    "PURCHASE_ORDER_SUPERSEDED",
+    "SUBSTITUTE_QUOTA_INVALIDATED",
+    "PURCHASE_ORDER_REUSED",
+    "PURCHASE_ORDER_REUSED"
+  ]
+}

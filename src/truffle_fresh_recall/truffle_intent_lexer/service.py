@@ -279,6 +279,39 @@ class TruffleIntentLexerService:
         )
         return now_str
 
+    @staticmethod
+    def _normalize_species_override(value: str | None) -> str | None:
+        if not value:
+            return None
+        text = str(value).strip().lower()
+        if text in SPECIES_ALIASES.values() or text == "any":
+            return text
+        return SPECIES_ALIASES.get(text) or SPECIES_ALIASES.get(str(value).strip())
+
+    @staticmethod
+    def _normalize_grade_override(value: str | None) -> str | None:
+        if not value:
+            return None
+        text = str(value).strip()
+        if text in GRADE_ALIASES.values():
+            return text
+        return GRADE_ALIASES.get(text.lower()) or GRADE_ALIASES.get(text)
+
+    @staticmethod
+    def _normalize_origin_overrides(values: tuple[str, ...] | list[str] | None) -> tuple[str, ...]:
+        if not values:
+            return ()
+        canonical_regions = set(ORIGIN_ALIASES.values())
+        result: list[str] = []
+        for raw in values:
+            text = str(raw).strip()
+            if not text:
+                continue
+            canonical = ORIGIN_ALIASES.get(text.lower()) or (text if text in canonical_regions else None)
+            if canonical and canonical not in result:
+                result.append(canonical)
+        return tuple(result)
+
     def parse(self, request: ChefQueryRequest) -> ParsedTruffleIntent:
         """Parse a chef's raw query with full/half-width cleaning and safe fallback defaults."""
         raw_query = request.raw_query or ""
@@ -288,6 +321,9 @@ class TruffleIntentLexerService:
         diagnostics: list[LexerDiagnostic] = []
 
         species_code = self._extract_species(spans, normalized_lower)
+        species_override = self._normalize_species_override(request.species_code_override)
+        if species_override is not None:
+            species_code = species_override
         if species_code == "any":
             diagnostics.append(
                 LexerDiagnostic(
@@ -297,8 +333,14 @@ class TruffleIntentLexerService:
                 )
             )
         origin_regions = self._extract_origins(spans, normalized_lower)
+        origin_override = self._normalize_origin_overrides(request.origin_regions_override)
+        if origin_override:
+            origin_regions = origin_override
         requested_grams = self._extract_grams(normalized_lower, request.requested_grams_override, diagnostics)
         grade_tier = self._extract_grade(spans, normalized_lower, diagnostics)
+        grade_override = self._normalize_grade_override(request.grade_tier_override)
+        if grade_override is not None:
+            grade_tier = grade_override
         max_temp_c = self._extract_max_temp(normalized_lower, request.max_temp_c_override, diagnostics)
         order_utc = self._normalize_order_utc(request.order_utc, diagnostics)
 

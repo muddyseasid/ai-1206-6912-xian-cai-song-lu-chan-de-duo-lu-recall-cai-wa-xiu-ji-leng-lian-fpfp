@@ -38,6 +38,10 @@ class ChefQueryRequest:
     desired_aroma: tuple[float, ...] = ()
     requested_grams_override: int | None = None
     max_temp_c_override: float | None = None
+    #: Structured procurement constraints that take precedence over lexical extraction.
+    species_code_override: str | None = None
+    grade_tier_override: str | None = None
+    origin_regions_override: tuple[str, ...] | None = None
 
 
 @dataclass(frozen=True)

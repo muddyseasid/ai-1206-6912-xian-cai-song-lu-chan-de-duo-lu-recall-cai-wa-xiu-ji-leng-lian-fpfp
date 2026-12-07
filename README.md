@@ -11,6 +11,7 @@
 - **休季与冷链门禁（`closed_season_gate`）**：按固定优先级（采挖休季禁采 > 冷链超温 `>4.0℃` > 温控探头缺失 > 正常放行）仲裁合规结论，支持基于 `config_hash` 的判定缓存失效。
 - **IPS 去偏精排（`aroma_ips_ranker`）**：结合曝光位置逆倾向加权（IPS）、局部极大值平移 `LogSumExp`/`Softmax` 稳定概率校准与单条/拼批一致性打分。
 - **现货配额分配（`lot_quota_divider`）**：采用 `Decimal` 最大余额法（Hamilton 方法）与库存上限水线再分配，严格保证各产区批次克重或盒数合计守恒。
+- **采买单与分级替补决策（`purchase_order`）**：复用既有解析/召回/门禁/排名/配额/台账入口出采买单；订特级白松露时跨菌种（跨品种）批次绝不分货，特级足量时只分特级；特级缺口由系统按「上菜延误压力 vs 邻区低一级白松露香气漂移」净收益决定是否替补及补多少，替补仅限同菌种、等级恰好低一级、邻产区且现行策略合规批次；采买单逐行写清替补理由、风险量化、候选轨迹与未补克重。采买单按 `(order_id, config_hash)` 版本化幂等：同单同版重试复用原分货结果且不重复记账；禁采规则换版后同单重试按新版出单，被禁批次的旧替补配额随修订作废并写入 `SUBSTITUTE_QUOTA_INVALIDATED` 审计事件。
 - **休季策略注册表（`season_ban_registry`）**：基于 SQLite WAL `BEGIN IMMEDIATE` 事务乐观锁执行策略发布与回滚，生成规范 `config_hash` 并向下游三模块广播失效信号。
 - **直采与拦截台账（`truffle_dispatch_log`）**：记录直采放行单与休季/超温拦截单，支持防篡改哈希链校验与 `os.replace` 原子 JSON 导出。
 - **离线质量探针（`truffle_eval_probe`）**：输出 `Recall@K`、`NDCG@K`、`MRR` 与禁售拦截率，安全处理空预测、零正样本与全负样本桶。
@@ -31,6 +32,14 @@ PYTHONPATH=src python3 -m truffle_fresh_recall.cli demo
 
 # 退化与异常边界演练（极端对数分值、规则冲突、陈旧版本拒写、零正样本评测、单路千倍放大）
 PYTHONPATH=src python3 -m truffle_fresh_recall.cli degraded
+
+# 出采买单：特级阿尔巴白松露 600g（默认批池下特级仅 480g，系统自动决策邻区一级替补 120g）
+PYTHONPATH=src python3 -m truffle_fresh_recall.cli purchase \
+  --request-id PO-ALBA-EXTRA-600 \
+  --query "阿尔巴特级白松露 600g" --order-utc 2026-12-07T10:30:00Z
+# 同单同版再次执行 -> reused=true，复用原分货且台账不重复记账
+# 完整「出单 -> 同版重试 -> 发布禁采新版 -> 按新版重试（旧替补配额失效、未补 120g）」演练：
+python3 scripts/run_purchase_scenario.py
 
 # 启动标准库 HTTP API（默认监听 0.0.0.0:8000）
 PYTHONPATH=src python3 -m truffle_fresh_recall.cli serve --host 0.0.0.0 --port 8000
@@ -56,6 +65,9 @@ docker compose down --remove-orphans
 | `POST` | `/api/gate/check` | 休季禁采与冷链超温优先级仲裁 |
 | `POST` | `/api/rank/score` | IPS 去偏与平移 Softmax 批一致打分 |
 | `POST` | `/api/quota/allocate` | `Decimal` 最大余额法分配批次克重/盒数 |
+| `POST` | `/api/purchase/order` | 出采买单：特级正批 + 邻区低一级替补决策，按 `(order_id, config_hash)` 幂等重试 |
+| `GET` | `/api/purchase/order?order_id=...[&config_hash=...]` | 查询采买单修订（默认最新版） |
+| `GET` | `/api/purchase/orders` | 采买单修订列表与替补配额失效事件 |
 | `GET` | `/api/policy/active` | 查询当前生效休季及冷链策略版本 |
 | `POST` | `/api/policy/publish` | 乐观锁发布新策略并广播失效缓存 |
 | `POST` | `/api/policy/rollback` | 回切历史策略版本并广播失效缓存 |

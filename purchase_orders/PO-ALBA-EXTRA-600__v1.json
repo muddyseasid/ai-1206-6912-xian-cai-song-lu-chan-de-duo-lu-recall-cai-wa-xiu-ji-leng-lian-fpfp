@@ -1,0 +1,346 @@
+{
+  "po_id": "PO-ALBA-EXTRA-600-V1",
+  "order_id": "PO-ALBA-EXTRA-600",
+  "revision_no": 1,
+  "status": "ISSUED",
+  "policy_version": 1,
+  "config_hash": "1c01cb5c738965fa2a33f0dc",
+  "edition_code": "2026-WINTER-STD",
+  "issued_utc": "2026-12-07T20:18:39Z",
+  "request_fingerprint": "554d97675516c5bf62b6d6da",
+  "chef_id": "CHEF-MILAN-03",
+  "raw_query": "阿尔巴特级白松露 600g",
+  "order_utc": "2026-12-07T10:30:00Z",
+  "target_species": "tuber_magnatum",
+  "target_grade": "Extra",
+  "target_regions": [
+    "piedmont_alba"
+  ],
+  "requested_grams": 600,
+  "primary_grams": 480,
+  "substituted_grams": 120,
+  "allocated_grams": 600,
+  "unsubstituted_grams": 0,
+  "lines": [
+    {
+      "line_no": 1,
+      "lot_id": "LOT-ALBA-2612-01",
+      "species_code": "tuber_magnatum",
+      "origin_region": "piedmont_alba",
+      "grade_tier": "Extra",
+      "role": "PRIMARY_EXACT_GRADE",
+      "allocated_grams": 480,
+      "allocated_boxes": 4,
+      "capacity_grams": 480,
+      "score_weight": 0.138286529799536,
+      "priority_rank": 3,
+      "aroma_cosine": 0.9996751581338847,
+      "reason_code": "PURCHASE_PRIMARY_EXACT_GRADE",
+      "reason_text": "本单目标为意大利白松露「特级（Extra）」；LOT-ALBA-2612-01 是同菌种、同目标等级的合规正批（产区 piedmont_alba，冷链实测 2.4℃），在现行策略 v1（config 1c01cb5c7389…）下门禁放行；同品种同等级合格批次共 1 个，按 IPS 校准概率权重经最大余额法分得 480g（该批库存上限 480g）。",
+      "matched_rule_ids": [
+        "DIRECT-FORAGE-CLEAR"
+      ]
+    },
+    {
+      "line_no": 2,
+      "lot_id": "LOT-UMBRIA-2612-05",
+      "species_code": "tuber_magnatum",
+      "origin_region": "umbria",
+      "grade_tier": "First",
+      "role": "SUBSTITUTE_NEIGHBOR_LOWER_GRADE",
+      "allocated_grams": 120,
+      "allocated_boxes": 1,
+      "capacity_grams": 360,
+      "score_weight": 0.9983416127520457,
+      "priority_rank": 1,
+      "aroma_cosine": 0.9983416127520457,
+      "reason_code": "PURCHASE_SUBSTITUTE_NEIGHBOR_LOWER_GRADE",
+      "reason_text": "特级（Extra）意大利白松露正批缺口 120g，系统风险权衡后决定替补：候选 LOT-UMBRIA-2612-05 与订单指定菌种相同（tuber_magnatum / 意大利白松露）、等级恰好低一级（Extra→First「一级」）、产区 umbria 属于目标产区（piedmont_alba）的邻产区、现行策略门禁合规，香气余弦 0.9983 ≥ 阈值 0.90；延误压力 0.200 对香气漂移 0.0017 的净收益 0.198 ≥ 阈值 0.000。按香气相似度权重与最大余额法补分 120g（库存上限 360g）。",
+      "matched_rule_ids": []
+    }
+  ],
+  "substitution": {
+    "code": "SUBSTITUTION_APPLIED",
+    "triggered": true,
+    "reason": "特级正批可供 480g，缺口 120g（缺口率 20.0%）。系统权衡上菜延误风险（压力分 0.200）与邻区低一级白松露的香气改变风险（最佳候选 LOT-UMBRIA-2612-05 香气余弦 0.9983（漂移 0.0017），漂移分 0.002，净收益 0.198 ≥ 0.000），决定启用替补，替补目标 120g，实际补分 120g；缺口已全部由邻区低一级白松露补足，未补克重 0g。",
+    "requested_grams": 600,
+    "primary_grams": 480,
+    "gap_grams": 120,
+    "substituted_grams": 120,
+    "unsubstituted_grams": 0,
+    "delay_pressure": 0.2,
+    "aroma_drift_best": 0.001658,
+    "net_benefit": 0.198342,
+    "policy": {
+      "enabled": true,
+      "grade_step_down": 1,
+      "require_same_species": true,
+      "require_neighbor_region": true,
+      "neighbor_regions": {
+        "piedmont_alba": [
+          "umbria"
+        ],
+        "umbria": [
+          "piedmont_alba"
+        ],
+        "perigord": [
+          "burgundy"
+        ],
+        "burgundy": [
+          "perigord"
+        ],
+        "yunnan_chuxiong": []
+      },
+      "explicit_allowed_regions": [],
+      "min_aroma_cosine": 0.9,
+      "delay_risk_weight": 1.0,
+      "aroma_risk_weight": 1.0,
+      "decision_margin": 0.0,
+      "max_substitution_ratio": 1.0
+    },
+    "candidates": [
+      {
+        "lot_id": "LOT-UMBRIA-2612-05",
+        "species_code": "tuber_magnatum",
+        "origin_region": "umbria",
+        "grade_tier": "First",
+        "compliant": true,
+        "blocked_reason_code": "",
+        "matched_rule_ids": [
+          "DIRECT-FORAGE-CLEAR"
+        ],
+        "same_species": true,
+        "grade_is_one_lower": true,
+        "is_neighbor_region": true,
+        "aroma_cosine": 0.9983416127520457,
+        "eligible": true,
+        "exclusion_reasons": [],
+        "target_grams": 120,
+        "allocated_grams": 120,
+        "chosen": true
+      },
+      {
+        "lot_id": "LOT-ALBA-2612-02",
+        "species_code": "tuber_magnatum",
+        "origin_region": "piedmont_alba",
+        "grade_tier": "First",
+        "compliant": false,
+        "blocked_reason_code": "COLD_CHAIN_OVER_TEMP",
+        "matched_rule_ids": [
+          "COLD-CHAIN-THERMAL-LIMIT"
+        ],
+        "same_species": true,
+        "grade_is_one_lower": true,
+        "is_neighbor_region": false,
+        "aroma_cosine": 0.99986414503229,
+        "eligible": false,
+        "exclusion_reasons": [
+          "REGION_NOT_NEIGHBOR",
+          "COMPLIANCE_BLOCKED:COLD_CHAIN_OVER_TEMP"
+        ],
+        "target_grams": 0,
+        "allocated_grams": 0,
+        "chosen": false
+      },
+      {
+        "lot_id": "LOT-ALBA-2612-01",
+        "species_code": "tuber_magnatum",
+        "origin_region": "piedmont_alba",
+        "grade_tier": "Extra",
+        "compliant": true,
+        "blocked_reason_code": "",
+        "matched_rule_ids": [
+          "DIRECT-FORAGE-CLEAR"
+        ],
+        "same_species": true,
+        "grade_is_one_lower": false,
+        "is_neighbor_region": false,
+        "aroma_cosine": 0.9996751581338847,
+        "eligible": false,
+        "exclusion_reasons": [
+          "GRADE_NOT_EXACT_ONE_LOWER",
+          "REGION_NOT_NEIGHBOR"
+        ],
+        "target_grams": 0,
+        "allocated_grams": 0,
+        "chosen": false
+      },
+      {
+        "lot_id": "LOT-PERIGORD-2612-04",
+        "species_code": "tuber_melanosporum",
+        "origin_region": "perigord",
+        "grade_tier": "First",
+        "compliant": true,
+        "blocked_reason_code": "",
+        "matched_rule_ids": [
+          "DIRECT-FORAGE-CLEAR"
+        ],
+        "same_species": false,
+        "grade_is_one_lower": true,
+        "is_neighbor_region": false,
+        "aroma_cosine": 0.977191899413145,
+        "eligible": false,
+        "exclusion_reasons": [
+          "CROSS_SPECIES",
+          "REGION_NOT_NEIGHBOR"
+        ],
+        "target_grams": 0,
+        "allocated_grams": 0,
+        "chosen": false
+      },
+      {
+        "lot_id": "LOT-PERIGORD-2612-08",
+        "species_code": "tuber_melanosporum",
+        "origin_region": "perigord",
+        "grade_tier": "Pieces",
+        "compliant": false,
+        "blocked_reason_code": "SENSOR_TELEMETRY_MISSING",
+        "matched_rule_ids": [
+          "COLD-SENSOR-TELEMETRY"
+        ],
+        "same_species": false,
+        "grade_is_one_lower": false,
+        "is_neighbor_region": false,
+        "aroma_cosine": 0.9761592127880697,
+        "eligible": false,
+        "exclusion_reasons": [
+          "CROSS_SPECIES",
+          "GRADE_NOT_EXACT_ONE_LOWER",
+          "REGION_NOT_NEIGHBOR",
+          "COMPLIANCE_BLOCKED:SENSOR_TELEMETRY_MISSING"
+        ],
+        "target_grams": 0,
+        "allocated_grams": 0,
+        "chosen": false
+      },
+      {
+        "lot_id": "LOT-PERIGORD-2612-03",
+        "species_code": "tuber_melanosporum",
+        "origin_region": "perigord",
+        "grade_tier": "Extra",
+        "compliant": true,
+        "blocked_reason_code": "",
+        "matched_rule_ids": [
+          "DIRECT-FORAGE-CLEAR"
+        ],
+        "same_species": false,
+        "grade_is_one_lower": false,
+        "is_neighbor_region": false,
+        "aroma_cosine": 0.9731268791389767,
+        "eligible": false,
+        "exclusion_reasons": [
+          "CROSS_SPECIES",
+          "GRADE_NOT_EXACT_ONE_LOWER",
+          "REGION_NOT_NEIGHBOR"
+        ],
+        "target_grams": 0,
+        "allocated_grams": 0,
+        "chosen": false
+      },
+      {
+        "lot_id": "LOT-YUNNAN-2612-07",
+        "species_code": "tuber_indicum",
+        "origin_region": "yunnan_chuxiong",
+        "grade_tier": "Second",
+        "compliant": true,
+        "blocked_reason_code": "",
+        "matched_rule_ids": [
+          "DIRECT-FORAGE-CLEAR"
+        ],
+        "same_species": false,
+        "grade_is_one_lower": false,
+        "is_neighbor_region": false,
+        "aroma_cosine": 0.9669863808466862,
+        "eligible": false,
+        "exclusion_reasons": [
+          "CROSS_SPECIES",
+          "GRADE_NOT_EXACT_ONE_LOWER",
+          "REGION_NOT_NEIGHBOR"
+        ],
+        "target_grams": 0,
+        "allocated_grams": 0,
+        "chosen": false
+      },
+      {
+        "lot_id": "LOT-BURGUNDY-2612-06",
+        "species_code": "tuber_uncinatum",
+        "origin_region": "burgundy",
+        "grade_tier": "First",
+        "compliant": true,
+        "blocked_reason_code": "",
+        "matched_rule_ids": [
+          "DIRECT-FORAGE-CLEAR"
+        ],
+        "same_species": false,
+        "grade_is_one_lower": true,
+        "is_neighbor_region": false,
+        "aroma_cosine": 0.9640207009764395,
+        "eligible": false,
+        "exclusion_reasons": [
+          "CROSS_SPECIES",
+          "REGION_NOT_NEIGHBOR"
+        ],
+        "target_grams": 0,
+        "allocated_grams": 0,
+        "chosen": false
+      }
+    ]
+  },
+  "blocked_lots": [
+    {
+      "lot_id": "LOT-ALBA-2612-02",
+      "species_code": "tuber_magnatum",
+      "origin_region": "piedmont_alba",
+      "grade_tier": "First",
+      "primary_status": "COLD_CHAIN_OVER_TEMP",
+      "reason_code": "COLD_CHAIN_OVER_TEMP",
+      "matched_rule_ids": [
+        "COLD-CHAIN-THERMAL-LIMIT"
+      ],
+      "was_prior_substitute": false,
+      "invalidated_grams": 0
+    },
+    {
+      "lot_id": "LOT-PERIGORD-2612-08",
+      "species_code": "tuber_melanosporum",
+      "origin_region": "perigord",
+      "grade_tier": "Pieces",
+      "primary_status": "SENSOR_TELEMETRY_MISSING",
+      "reason_code": "SENSOR_TELEMETRY_MISSING",
+      "matched_rule_ids": [
+        "COLD-SENSOR-TELEMETRY"
+      ],
+      "was_prior_substitute": false,
+      "invalidated_grams": 0
+    }
+  ],
+  "prior_revision_po_id": null,
+  "invalidated_substitute_grams": 0,
+  "invalidated_lot_ids": [],
+  "invalidation_reason_code": "",
+  "slip_ids": [
+    "SLIP-PO-ALBA-EXTRA-600-V1-L001",
+    "SLIP-PO-ALBA-EXTRA-600-V1-L002",
+    "SLIP-PO-ALBA-EXTRA-600-V1-B-LOT-ALBA-2612-02",
+    "SLIP-PO-ALBA-EXTRA-600-V1-B-LOT-PERIGORD-2612-08"
+  ],
+  "reused": false,
+  "recorded_slip_ids": [
+    "SLIP-PO-ALBA-EXTRA-600-V1-L001",
+    "SLIP-PO-ALBA-EXTRA-600-V1-L002",
+    "SLIP-PO-ALBA-EXTRA-600-V1-B-LOT-ALBA-2612-02",
+    "SLIP-PO-ALBA-EXTRA-600-V1-B-LOT-PERIGORD-2612-08"
+  ],
+  "events": [
+    {
+      "event_type": "PURCHASE_ORDER_ISSUED",
+      "po_id": "PO-ALBA-EXTRA-600-V1",
+      "revision_no": 1,
+      "policy_version": 1,
+      "config_hash": "1c01cb5c738965fa2a33f0dc",
+      "decision_code": "SUBSTITUTION_APPLIED",
+      "allocated_grams": 600,
+      "unsubstituted_grams": 0
+    }
+  ]
+}

@@ -15,6 +15,7 @@
 | `lot_quota_divider` | `Decimal` 最大余额法分配现货批池克重/盒数并保障总额守恒 | `POST /api/quota/allocate` | `src/truffle_fresh_recall/lot_quota_divider/service.py` | `tests/test_lot_quota_divider.py` |
 | `season_ban_registry` | SQLite WAL 乐观锁发布/回切策略版本并广播 `config_hash` 失效 | `POST /api/policy/publish` | `src/truffle_fresh_recall/season_ban_registry/service.py` | `tests/test_season_ban_registry.py` |
 | `truffle_dispatch_log` | 放行/拦截台账哈希链存证、配置绑定缓存与原子 JSON 导出 | `POST /api/dispatch/export` | `src/truffle_fresh_recall/truffle_dispatch_log/service.py` | `tests/test_truffle_dispatch_log.py` |
+| `purchase_order` | 采买单两级分货（指定菌种/等级正批 + 邻区低一级白松露风险权衡替补）、替补理由/未补克重成文、`(order_id, config_hash)` 版本幂等与换版配额失效留痕 | `TruffleRecallCoordinator.issue_purchase_order` / `purchase` CLI / `POST /api/purchase/order` | `src/truffle_fresh_recall/purchase_order/` | `tests/test_purchase_order.py` |
 | `truffle_eval_probe` | Recall@K、NDCG@K、MRR 与禁售拦截率离线评测及空桶安全统计 | `POST /api/eval/probe` | `src/truffle_fresh_recall/truffle_eval_probe/service.py` | `tests/test_truffle_eval_probe.py` |
 
 ## 3. 关键边界条件与防错设计
@@ -26,12 +27,15 @@
 | 现货配额舍入尾差 | 浮点比例切分四舍五入后总克重多算或漏算 | `Decimal` 整数基准配合最大余额法逐单位回补并校验物理库存上限 | `src/truffle_fresh_recall/lot_quota_divider/service.py` | `tests/test_lot_quota_divider.py::TestLotQuotaDivider::test_conservation_with_awkward_ratios_and_caps` |
 | 并发换版覆盖与陈旧缓存 | 旧版本提交覆写新策略或下游继续复用旧缓存结果 | `BEGIN IMMEDIATE` 校验单调期望版本号，变更后计算 `config_hash` 并同步清理下游三模块缓存 | `src/truffle_fresh_recall/season_ban_registry/service.py` | `tests/test_end_to_end.py::TestEndToEndTrufflePipeline::test_policy_publish_and_rollback_invalidates_three_modules` |
 | 评测集空命中与全负样本 | `IDCG=0` 或总正样本数为 0 时触发 `ZeroDivisionError` | 显式划分空预测、空相关集与全负桶状态码并安全返回 `0.0` | `src/truffle_fresh_recall/truffle_eval_probe/service.py` | `tests/test_truffle_eval_probe.py::TestTruffleEvalProbe::test_zero_relevant_and_empty_predictions_safe` |
+| 特级白松露缺货与香气改变的两难 | 无条件用低级/跨品种批次凑量会破坏菜品风味或混入跨品种货；一律不替补又会耽误上菜 | 两级硬约束分货（同菌种+目标等级优先；替补仅限同菌种/恰低一级/邻产区/合规/香气阈值），再以 `delay_pressure` 与 `aroma_drift` 净收益决定是否替补及克重，全轨迹与中文理由写入采买单 | `src/truffle_fresh_recall/purchase_order/planner.py` | `tests/test_purchase_order.py::PurchaseOrderTestCase::test_shortage_substitutes_neighbor_one_grade_lower_with_reason_and_shortfall` |
+| 禁采换版后旧替补配额与重复重试记账 | 旧版替补配额被新禁令命中后仍被沿用；同单重试重复追加台账 slip | 采买单按 `(order_id, config_hash)` 持久化唯一修订：同版重试原样复用且不记账；换版生成新修订、旧修订 `SUPERSEDED`，被禁批次替补克重落 `SUBSTITUTE_QUOTA_INVALIDATED` 事件，slip 使用确定性 ID 去重且哈希链不断 | `src/truffle_fresh_recall/purchase_order/store.py` / `service.py` | `tests/test_purchase_order.py::PurchaseOrderTestCase::test_policy_update_voids_banned_substitute_quota_and_retry_issues_new_version` |
 
 ## 4. 核心一致性与工程不变式
 - **配额总量守恒不变式**：在未触及总可用库存上限时，全部分配批次的克重或盒数之和恒等于请求配额；若总需求超过现货总量，分配总量恒等于可供货总上限。
 - **单条与拼批评分一致不变式**：同一批池样本作为单条请求输入与混入不同长度/含掩码填充的多样本批次输入，输出的校准前效用分与 IPS 加权分绝对误差严格低于 `1e-9`。
 - **版本单调与跨模块缓存联动**：`season_ban_registry` 在 SQLite WAL `BEGIN IMMEDIATE` 事务内推进单调递增版本号并生成规范 `config_hash`，随即将失效通知派发至 `closed_season_gate`、`aroma_ips_ranker` 与 `truffle_dispatch_log`。
 - **台账哈希链与原子导出**：每条放行/拦截单携带前序摘要 `prev_digest` 与自身 `entry_digest`，JSON 导出先写入同目录临时文件并执行 `fsync`，再通过 `os.replace` 原子替换目标文件。
+- **采买单守恒与版本幂等**：每张采买单满足 `requested_grams = primary_grams + substituted_grams + unsubstituted_grams` 且各行 `0 ≤ allocated_grams ≤ capacity_grams`，跨菌种批次不出现在任何行；同一 `(order_id, config_hash)` 的重试返回同一 `po_id` 与同一分货结果且台账 slip 集合不变；策略换版后同单产生新修订，旧修订中被新版门禁拦截的替补配额必须带克重与规则 ID 留痕作废。
 
 ## 5. 当前范围与运行边界
 - 纯 Python 3.11 标准库离线运行，不依赖外部向量数据库、模型权重或联网词表服务。

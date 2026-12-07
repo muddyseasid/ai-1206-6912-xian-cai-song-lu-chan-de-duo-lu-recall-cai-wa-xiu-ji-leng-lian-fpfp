@@ -249,6 +249,25 @@ class SqliteWalLedger:
                 ),
             )
 
+    def fetch_dispatch_slip_by_id(self, slip_id: str) -> dict[str, Any] | None:
+        """Fetch a single dispatch slip by its deterministic slip_id, if present."""
+        with self.read_conn() as conn:
+            row = conn.execute(
+                """
+                SELECT seq_id, slip_id, request_id, lot_id, decision, reason_code,
+                       allocated_grams, allocated_boxes, config_hash,
+                       prev_digest, entry_digest, payload_json, recorded_utc
+                FROM dispatch_slips
+                WHERE slip_id = ?;
+                """,
+                (str(slip_id),),
+            ).fetchone()
+            if row is None:
+                return None
+            item = dict(row)
+            item["payload"] = json.loads(item.pop("payload_json"))
+            return item
+
     def fetch_dispatch_slips(self, limit: int = 200) -> list[dict[str, Any]]:
         """Read dispatch slips in chronological insertion order."""
         with self.read_conn() as conn:
